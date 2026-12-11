@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Трекер привычек</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --ink: #1c1c1e;
+    --muted: #8a8a8e;
+    --line: #ececee;
+    --empty: #f2f2f4;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.4;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; }
+
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 36px; }
+  h1 { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .range { color: var(--muted); font-size: 15px; margin: 0; }
+  .total { text-align: right; min-width: 120px; }
+  .total strong { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; display: block; }
+  .total span { color: var(--muted); font-size: 13px; }
+  .total-bar { height: 4px; background: var(--empty); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+  .total-bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .3s ease; }
+
+  .days, .habit {
+    display: grid;
+    grid-template-columns: minmax(120px, 1.4fr) repeat(7, 40px) 64px;
+    align-items: center;
+    column-gap: 8px;
+  }
+  .days { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .days span { text-align: center; font-size: 13px; color: var(--muted); }
+  .days span.today { color: var(--ink); font-weight: 600; }
+  .days span b { display: block; font-weight: 400; font-size: 12px; }
+
+  .habit { position: relative; padding: 14px 0; border-bottom: 1px solid var(--line); --c: #2f7fd1; }
+  .streak {
+    font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap;
+    color: var(--c); background: color-mix(in srgb, var(--c) 12%, #fff);
+    padding: 5px 8px; border-radius: 999px;
+  }
+  .streak[hidden] { display: none; }
+  .spark { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--c); pointer-events: none; z-index: 2; }
+  .ring { position: absolute; width: 40px; height: 40px; border-radius: 12px; border: 2px solid var(--c); pointer-events: none; z-index: 1; }
+  .name { display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--muted); transition: color .25s; }
+  .name::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #d4d4d8; transition: background .25s; flex: none; }
+  .habit.started .name { color: var(--c); font-weight: 500; }
+  .habit.started .name::before { background: var(--c); }
+
+  .cell { position: relative; width: 40px; height: 40px; margin: 0 auto; }
+  .cell input {
+    appearance: none; -webkit-appearance: none;
+    width: 100%; height: 100%; margin: 0; cursor: pointer;
+    border-radius: 12px; background: var(--empty);
+    transition: background .2s, transform .1s;
+  }
+  .cell input:hover { background: #e6e6e9; }
+  .cell input:active { transform: scale(.94); }
+  .cell input:checked { background: var(--c); }
+  .cell input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .cell svg {
+    position: absolute; inset: 0; margin: auto; width: 18px; height: 18px;
+    fill: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+    pointer-events: none; opacity: 0; transition: opacity .15s;
+  }
+  .cell input:checked + svg { opacity: 1; }
+  .cell.today input:not(:checked) { box-shadow: inset 0 0 0 1.5px #c9c9ce; }
+
+  .progress { text-align: right; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .habit.started .progress { color: var(--c); font-weight: 500; }
+  .bar { grid-column: 1 / -1; height: 3px; background: var(--empty); border-radius: 2px; margin-top: 12px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--c); transition: width .3s ease; }
+
+  footer { margin-top: 24px; display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }
+  button { font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  button:hover { color: var(--ink); }
+  button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+  @media (max-width: 640px) {
+    main { padding: 32px 12px 48px; }
+    header { flex-direction: column; align-items: flex-start; }
+    .total { text-align: left; width: 100%; }
+    .days, .habit { grid-template-columns: repeat(7, 1fr); row-gap: 10px; column-gap: 4px; }
+    .days::before { content: ""; grid-column: 1 / -1; display: none; }
+    .name { grid-column: 1 / 6; }
+    .progress { grid-column: 6 / 8; }
+    .cell { width: 100%; max-width: 40px; }
+    .days span:first-child { display: none; }
+    .days span:last-child { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Привычки недели</h1>
+      <p class="range" id="range"></p>
+    </div>
+    <div class="total">
+      <strong id="totalPct">0%</strong>
+      <span id="totalText">отмечено 0 из 35</span>
+      <div class="total-bar"><i id="totalBar"></i></div>
+    </div>
+  </header>
+
+  <div class="days" id="days"></div>
+  <div id="habits"></div>
+
+  <footer>
+    <span>Отмечайте день, когда привычка выполнена.</span>
+    <button id="reset" type="button">Сбросить неделю</button>
+  </footer>
+</main>
+
+<script>
+  const HABITS = [
+    { id: 'water',   name: 'Выпить 2 л воды',     color: '#2f7fd1' },
+    { id: 'walk',    name: 'Прогулка 30 минут',   color: '#2e9e6b' },
+    { id: 'read',    name: 'Чтение 20 страниц',   color: '#d9822b' },
+    { id: 'stretch', name: 'Зарядка утром',       color: '#8a5cd0' },
+    { id: 'sleep',   name: 'Сон до 23:00',        color: '#d0507a' }
+  ];
+
+  // Текущая неделя, начиная с понедельника
+  const now = new Date();
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  const week = Array.from({ length: 7 }, (_, i) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i));
+  const todayIdx = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - monday) / 864e5);
+  const KEY = 'habit-tracker:' + monday.toISOString().slice(0, 10);
+
+  const dayFmt = new Intl.DateTimeFormat('ru', { weekday: 'short' });
+  const rangeFmt = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' });
+  document.getElementById('range').textContent =
+    rangeFmt.format(week[0]) + ' — ' + rangeFmt.format(week[6]);
+
+  // Состояние: { habitId: [bool × 7] }
+  let state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { state = {}; }
+  HABITS.forEach(h => { if (!Array.isArray(state[h.id]) || state[h.id].length !== 7) state[h.id] = Array(7).fill(false); });
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+
+  // Заголовок дней
+  document.getElementById('days').innerHTML =
+    '<span></span>' +
+    week.map((d, i) =>
+      `<span class="${i === todayIdx ? 'today' : ''}">${dayFmt.format(d)}<b>${d.getDate()}</b></span>`
+    ).join('') +
+    '<span></span>';
+
+  // Строки привычек
+  const tick = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const list = document.getElementById('habits');
+  list.innerHTML = HABITS.map(h => `
+    <div class="habit" id="row-${h.id}" style="--c:${h.color}">
+      <div class="name">${h.name}<span class="streak" hidden></span></div>
+      ${week.map((d, i) => `
+        <label class="cell ${i === todayIdx ? 'today' : ''}">
+          <input type="checkbox" data-h="${h.id}" data-d="${i}"
+                 aria-label="${h.name}, ${rangeFmt.format(d)}">
+          ${tick}
+        </label>`).join('')}
+      <div class="progress"></div>
+      <div class="bar"><i></i></div>
+    </div>`).join('');
+
+  const STREAK_GOAL = 5;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Самая длинная серия подряд
+  function bestRun(arr) {
+    let best = 0, cur = 0;
+    arr.forEach(v => { cur = v ? cur + 1 : 0; best = Math.max(best, cur); });
+    return best;
+  }
+  // Границы серии, в которую входит день i
+  function runAround(arr, i) {
+    let l = i, r = i;
+    while (l > 0 && arr[l - 1]) l--;
+    while (r < 6 && arr[r + 1]) r++;
+    return [l, r];
+  }
+
+  // Анимация успеха: волна по дням серии, кольцо и брызги от последней отметки
+  function celebrate(id, l, r, d) {
+    const row = document.getElementById('row-' + id);
+    row.querySelector('.streak').animate(
+      [{ transform: 'scale(.5)', opacity: 0 }, { transform: 'scale(1.15)', opacity: 1 }, { transform: 'scale(1)', opacity: 1 }],
+      { duration: 500, delay: (r - l) * 80, easing: 'ease-out', fill: 'backwards' }
+    );
+    if (reduceMotion) return;
+    const cells = row.querySelectorAll('.cell');
+    for (let i = l; i <= r; i++) {
+      cells[i].animate(
+        [{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }],
+        { duration: 450, delay: (i - l) * 80, easing: 'ease-out' }
+      );
+    }
+    setTimeout(() => {
+      const cr = cells[d].getBoundingClientRect(), rr = row.getBoundingClientRect();
+      const x = cr.left - rr.left + cr.width / 2, y = cr.top - rr.top + cr.height / 2;
+
+      const ring = document.createElement('span');
+      ring.className = 'ring';
+      ring.style.left = (x - 20) + 'px'; ring.style.top = (y - 20) + 'px';
+      row.appendChild(ring);
+      ring.animate([{ transform: 'scale(1)', opacity: .8 }, { transform: 'scale(2.2)', opacity: 0 }],
+        { duration: 700, easing: 'ease-out' }).onfinish = () => ring.remove();
+
+      for (let k = 0; k < 14; k++) {
+        const s = document.createElement('span');
+        s.className = 'spark';
+        s.style.left = (x - 3.5) + 'px'; s.style.top = (y - 3.5) + 'px';
+        row.appendChild(s);
+        const a = (k / 14) * Math.PI * 2, dist = 36 + Math.random() * 28;
+        s.animate(
+          [{ transform: 'translate(0,0) scale(1)', opacity: 1 },
+           { transform: `translate(${Math.cos(a) * dist}px, ${Math.sin(a) * dist}px) scale(.2)`, opacity: 0 }],
+          { duration: 700 + Math.random() * 200, easing: 'cubic-bezier(.2,.7,.3,1)' }
+        ).onfinish = () => s.remove();
+      }
+    }, (r - l) * 80);
+  }
+
+  function render() {
+    let total = 0;
+    HABITS.forEach(h => {
+      const row = document.getElementById('row-' + h.id);
+      const done = state[h.id].filter(Boolean).length;
+      total += done;
+      const best = bestRun(state[h.id]);
+      const badge = row.querySelector('.streak');
+      badge.hidden = best < STREAK_GOAL;
+      badge.textContent = best + ' дней подряд';
+      row.classList.toggle('started', done > 0);
+      row.querySelector('.progress').textContent = done + ' / 7';
+      row.querySelector('.bar i').style.width = (done / 7 * 100) + '%';
+      row.querySelectorAll('input').forEach((inp, i) => { inp.checked = state[h.id][i]; });
+    });
+    const max = HABITS.length * 7;
+    document.getElementById('totalPct').textContent = Math.round(total / max * 100) + '%';
+    document.getElementById('totalText').textContent = `отмечено ${total} из ${max}`;
+    document.getElementById('totalBar').style.width = (total / max * 100) + '%';
+  }
+
+  list.addEventListener('change', e => {
+    const inp = e.target.closest('input[type=checkbox]');
+    if (!inp) return;
+    const id = inp.dataset.h, d = +inp.dataset.d, arr = state[id];
+    const hadStreak = bestRun(arr) >= STREAK_GOAL;
+    arr[d] = inp.checked;
+    save(); render();
+    if (inp.checked && !hadStreak) {
+      const [l, r] = runAround(arr, d);
+      if (r - l + 1 >= STREAK_GOAL) celebrate(id, l, r, d);
+    }
+  });
+
+  document.getElementById('reset').addEventListener('click', () => {
+    HABITS.forEach(h => state[h.id] = Array(7).fill(false));
+    save(); render();
+  });
+
+  render();
+</script>
+</body>
+</html>
